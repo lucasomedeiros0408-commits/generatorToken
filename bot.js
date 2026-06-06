@@ -14,11 +14,11 @@ const path  = require("path");
 //  Configure no painel do Discloud em "Environment"
 // ══════════════════════════════════════════════
 const CONFIG = {
-  TOKEN:               "MTUwOTM1MzM4Njc2MjU2Nzc2MA.GmePQP.zFp8B5khQpu3GhupuW_UcTLY3rd1nhI2Z021w8",
-  GUILD_ID:            "1386793130061467648",
-  TICKET_CATEGORY_ID:  "1491838615783866470",
-  STAFF_ROLE_ID:       "1386793551030911006",
-  PANEL_CHANNEL_ID:    "1386793614386135110",
+  TOKEN:               process.env.TOKEN,
+  GUILD_ID:            process.env.GUILD_ID,
+  TICKET_CATEGORY_ID:  process.env.TICKET_CATEGORY_ID,
+  STAFF_ROLE_ID:       process.env.STAFF_ROLE_ID,
+  PANEL_CHANNEL_ID:    process.env.PANEL_CHANNEL_ID,
 };
 
 // ══════════════════════════════════════════════
@@ -372,10 +372,10 @@ async function sendToken(channel, data) {
 
     const token = await getSAToken();
 
-    // Pega metadados do arquivo (tamanho + link de download)
+    // Checa tamanho do arquivo
     const metaReq = await new Promise((resolve, reject) => {
       const req = https.request(
-        `https://www.googleapis.com/drive/v3/files/${data.driveId}?fields=size,webContentLink`,
+        `https://www.googleapis.com/drive/v3/files/${data.driveId}?fields=size`,
         { headers: { "Authorization": `Bearer ${token}` } },
         (res) => {
           let raw = "";
@@ -391,7 +391,6 @@ async function sendToken(channel, data) {
 
     const fileSize = parseInt(metaReq.size || "0");
     const DISCORD_LIMIT = 24 * 1024 * 1024; // 24MB
-
     console.log(`[DRIVE] Tamanho: ${(fileSize/1024/1024).toFixed(1)}MB`);
 
     const embed = new EmbedBuilder()
@@ -404,33 +403,33 @@ async function sendToken(channel, data) {
       new ButtonBuilder().setCustomId("notworking").setLabel("Not working ❌").setStyle(ButtonStyle.Danger)
     );
 
+    const steps =
+      "**Follow these steps carefully:**\n\n" +
+      "**Step 1:** Make sure your antivirus is **disabled or set to allow the game folder** before proceeding.\n\n" +
+      "**Step 2:** Extract the contents of the zip file into your game's root folder (where the .exe is).\n\n" +
+      "**Step 3:** Run the game's main executable **as Administrator**.\n\n" +
+      "**Step 4:** If the game launches successfully, click **It worked** below.\n" +
+      "If you encounter any issues, click **Not working** and describe the problem.\n\n" +
+      "**IMPORTANT:** *Do not share the token file with anyone.*";
+
     if (fileSize <= DISCORD_LIMIT) {
       // Arquivo pequeno — envia direto pelo Discord via stream
       const driveStream = await getDriveStream(data.driveId);
       const fileName = `${toSlug(data.gameName)}_token.zip`;
-
-      embed.setDescription(
-        "**Follow these steps carefully:**\n\n" +
-        "**Step 1:** Make sure your antivirus is **disabled or set to allow the game folder** before proceeding.\n\n" +
-        "**Step 2:** Extract the contents of the zip file into your game's root folder (where the .exe is).\n\n" +
-        "**Step 3:** Run the game's main executable **as Administrator**.\n\n" +
-        "**Step 4:** If the game launches successfully, click **It worked** below.\n" +
-        "If you encounter any issues, click **Not working** and describe the problem.\n\n" +
-        "**IMPORTANT:** *Do not share the token file with anyone.*"
-      );
-
+      embed.setDescription(steps);
       await channel.send({
         content: `<@${data.userId}> Ticket successfully extracted!`,
         files: [{ attachment: driveStream, name: fileName }],
         embeds: [embed],
         components: [row],
       });
-
     } else {
-      // Arquivo grande — envia link de download direto do Drive
-      // webContentLink é o link oficial de download do Drive (mais confiável que access_token)
-      const downloadLink = metaReq.webContentLink || 
-        `https://drive.google.com/uc?export=download&id=${data.driveId}&confirm=t`;
+      // Arquivo grande — servidor HTTP do Railway faz o proxy
+      const RAILWAY_URL = process.env.RAILWAY_PUBLIC_DOMAIN
+        ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`
+        : process.env.PUBLIC_URL || "http://localhost:3000";
+
+      const downloadLink = `${RAILWAY_URL}/download/${data.driveId}/${toSlug(data.gameName)}.zip`;
 
       embed.setDescription(
         "**Follow these steps carefully:**\n\n" +
@@ -523,6 +522,52 @@ async function deleteChannel(channel) {
   delete inactivityTimers[channel.id];
   await channel.delete().catch(err => console.error("[ERRO] Delete:", err));
 }
+
+// ══════════════════════════════════════════════
+//  SERVIDOR HTTP — proxy de download sem expor Drive
+// ══════════════════════════════════════════════
+const PORT = process.env.PORT || 3000;
+
+http.createServer(async (req, res) => {
+  // Rota: /download/FILE_ID/nome.zip
+  const match = req.url.match(/^\/download\/([^/]+)\/(.+)$/);
+  if (!match) {
+    res.writeHead(404);
+    return res.end("Not found");
+  }
+
+  const fileId   = match[1];
+  const fileName = match[2];
+
+  try {
+    const token = await getSAToken();
+    const driveReq = https.request(
+      `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`,
+      { headers: { "Authorization": `Bearer ${token}` } },
+      (driveRes) => {
+        if (driveRes.statusCode !== 200) {
+          res.writeHead(driveRes.statusCode);
+          return res.end("Drive error: " + driveRes.statusCode);
+        }
+        res.writeHead(200, {
+          "Content-Type": "application/zip",
+          "Content-Disposition": `attachment; filename="${fileName}"`,
+          "Content-Length": driveRes.headers["content-length"] || "",
+        });
+        driveRes.pipe(res);
+      }
+    );
+    driveReq.on("error", (err) => {
+      res.writeHead(500);
+      res.end("Erro: " + err.message);
+    });
+    driveReq.setTimeout(300000, () => { driveReq.destroy(); });
+    driveReq.end();
+  } catch (err) {
+    res.writeHead(500);
+    res.end("Erro: " + err.message);
+  }
+}).listen(PORT, () => console.log(`[HTTP] Servidor rodando na porta ${PORT}`));
 
 // ══════════════════════════════════════════════
 //  START
