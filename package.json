@@ -1,0 +1,12 @@
+{
+  "name": "empire-steam-bot",
+  "version": "1.0.0",
+  "description": "Discord Ticket Bot - The Empire Steam Division",
+  "main": "bot.js",
+  "scripts": {
+    "start": "node bot.js"
+  },
+  "dependencies": {
+    "discord.js": "14.15.3"
+  }
+}
