@@ -14,7 +14,7 @@ const path  = require("path");
 //  Configure no painel do Discloud em "Environment"
 // ══════════════════════════════════════════════
 const CONFIG = {
-  TOKEN:               "MTUwOTM1MzM4Njc2MjU2Nzc2MA.Gsf5F6._2EXH0fPlaWtimXzxtf1MF4LUBm7-Wjkb-SR6I",
+  TOKEN:               "MTUwOTM1MzM4Njc2MjU2Nzc2MA.GmePQP.zFp8B5khQpu3GhupuW_UcTLY3rd1nhI2Z021w8",
   GUILD_ID:            "1386793130061467648",
   TICKET_CATEGORY_ID:  "1491838615783866470",
   STAFF_ROLE_ID:       "1386793551030911006",
