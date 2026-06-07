@@ -425,11 +425,7 @@ async function sendToken(channel, data) {
       });
     } else {
       // Arquivo grande — servidor HTTP do Railway faz o proxy
-      const RAILWAY_URL = process.env.RAILWAY_PUBLIC_DOMAIN
-        ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}`
-        : process.env.PUBLIC_URL || "http://localhost:3000";
-
-      const downloadLink = `${RAILWAY_URL}/download/${data.driveId}/${toSlug(data.gameName)}.zip`;
+      const downloadLink = `https://generatortoken.onrender.com/download/${data.driveId}/${toSlug(data.gameName)}.zip`;
 
       embed.setDescription(
         "**Follow these steps carefully:**\n\n" +
