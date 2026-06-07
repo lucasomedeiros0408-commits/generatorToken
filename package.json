@@ -1,7 +1,7 @@
 {
-  "name": "empire-steam-bot",
+  "name": "Mia",
   "version": "1.0.0",
-  "description": "Discord Ticket Bot - The Empire Steam Division",
+  "description": "Discord Ticket Bot - RSL Empire Activations",
   "main": "bot.js",
   "scripts": {
     "start": "node bot.js"
